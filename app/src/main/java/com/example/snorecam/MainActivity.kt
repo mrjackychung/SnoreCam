@@ -4,7 +4,16 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.app.NotificationManager
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.os.BatteryManager
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.view.Window
+import androidx.appcompat.app.AlertDialog
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -53,22 +62,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvPanelInfo: TextView
     private lateinit var tvLiveDb: TextView
     private lateinit var tvLiveState: TextView
-    private lateinit var tvThresh: TextView
     private lateinit var meter: MeterView
     private lateinit var btnGrant: Button
-    private lateinit var segBack: TextView
-    private lateinit var segFront: TextView
     private lateinit var tvSens: TextView
     private lateinit var seekSens: SeekBar
-    private lateinit var fillBox: LinearLayout
-    private lateinit var tvFill: TextView
-    private lateinit var tvRamp: TextView
-    private lateinit var seekFill: SeekBar
-    private lateinit var seekRamp: SeekBar
     private lateinit var btnStart: Button
-    private lateinit var tvDelay: TextView
-    private lateinit var seekDelay: SeekBar
     private lateinit var btnArmNow: Button
+    private lateinit var tvCamValue: TextView
+    private lateinit var tvCamSub: TextView
+    private lateinit var delayChips: LinearLayout
+    private lateinit var chipCharge: TextView
+    private lateinit var chipDnd: TextView
+    private lateinit var chipMic: TextView
+    private lateinit var chipCam: TextView
 
     private val ui = Handler(Looper.getMainLooper())
     private val detector = SnoreDetector()
@@ -164,6 +170,11 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Str.init(this)
+        val sp = getSharedPreferences("prefs", MODE_PRIVATE)
+        if (!sp.getBoolean("logEnglishOnly", false)) {      // 旧版本的日志是中文,清掉一次
+            MonLog.clear(this)
+            sp.edit().putBoolean("logEnglishOnly", true).apply()
+        }
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
 
         wave = WaveformView(this).apply { visibility = View.GONE }
@@ -224,51 +235,45 @@ class MainActivity : AppCompatActivity() {
     private fun buildHome() {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(40), dp(18), dp(28))
+            setPadding(dp(18), dp(28), dp(18), dp(20))
         }
-        home = ScrollView(this).apply { setBackgroundColor(Theme.BG); addView(col) }
+        home = ScrollView(this).apply { setBackgroundColor(Theme.BG); isFillViewport = true; addView(col) }
 
-        col.addView(label("SnoreCam", 30f, Color.WHITE).apply { typeface = Typeface.DEFAULT_BOLD })
-        col.addView(label(Str.homeSubtitle(), 14f), lp(4))
+        // --- 标题 + 右上角语言图标 ---
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(label("SnoreCam", 28f, Color.WHITE).apply { typeface = Typeface.DEFAULT_BOLD },
+            LinearLayout.LayoutParams(0, WRAP, 1f))
+        top.addView(TextView(this).apply {
+            text = "🌐"; textSize = 20f; gravity = Gravity.CENTER
+            background = Theme.rounded(Theme.CARD, dpf(22f))
+            contentDescription = Str.langTitle()
+            setOnClickListener { showLanguageDialog() }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        col.addView(top)
 
-        // --- 实时环境声音 ---
+        // --- 实时环境声音 + 灵敏度(同一张卡片)---
         val live = card()
-        live.addView(label(Str.liveTitle()))
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label(Str.liveTitle()), LinearLayout.LayoutParams(0, WRAP, 1f))
+        tvLiveState = label("", 13f, Theme.ACCENT).apply { gravity = Gravity.END }
+        head.addView(tvLiveState)
+        live.addView(head)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
         tvLiveDb = TextView(this).apply {
             text = "--"; textSize = 44f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
         }
         row.addView(tvLiveDb)
         row.addView(label(" dB", 16f).apply { setPadding(dp(4), 0, 0, dp(8)) })
-        tvLiveState = label("", 14f, Theme.ACCENT).apply { gravity = Gravity.END }
-        row.addView(tvLiveState, LinearLayout.LayoutParams(0, WRAP, 1f))
         live.addView(row)
         meter = MeterView(this)
         live.addView(meter, LinearLayout.LayoutParams(MATCH, dp(40)))
-        tvThresh = label("", 12f)
-        live.addView(tvThresh, lp(2))
-        btnGrant = softButton(Str.grantMic()) {
-            permLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
-        }.apply { visibility = View.GONE }
-        live.addView(btnGrant, lp(8))
-        col.addView(live, lp(16))
-
-        // --- 设置 ---
-        val set = card()
-        set.addView(label(Str.camera()))
-        val seg = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = Theme.rounded(Theme.BG, dpf(12f))
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-        }
-        segBack = segItem(Str.backCam()) { Prefs.setFacing(this, "back"); updateFacingUi() }
-        segFront = segItem(Str.frontCamLight()) { Prefs.setFacing(this, "front"); updateFacingUi() }
-        seg.addView(segBack, LinearLayout.LayoutParams(0, dp(40), 1f))
-        seg.addView(segFront, LinearLayout.LayoutParams(0, dp(40), 1f))
-        set.addView(seg, lp(6))
-
-        tvSens = label("", 14f, Color.WHITE)
-        set.addView(tvSens, lp(16))
+        live.addView(View(this).apply { setBackgroundColor(Color.parseColor("#22344A")) },
+            LinearLayout.LayoutParams(MATCH, dp(1)).apply { setMargins(0, dp(8), 0, dp(10)) })
+        val sRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        sRow.addView(label(Str.sensitivity(), 14f, Color.WHITE), LinearLayout.LayoutParams(0, WRAP, 1f))
+        tvSens = label("", 13f)
+        sRow.addView(tvSens)
+        live.addView(sRow)
         seekSens = SeekBar(this).apply {
             max = 16
             setOnSeekBarChangeListener(seekListener { p ->
@@ -277,107 +282,233 @@ class MainActivity : AppCompatActivity() {
                 updateTexts()
             })
         }
-        set.addView(seekSens)
-        set.addView(label(Str.sensHint(), 12f), lp(2))
-        set.addView(softButton(Str.testBtn()) {
-            startActivity(Intent(this, TestActivity::class.java))
-        }, lp(8))
+        live.addView(seekSens, lp(6))
+        live.addView(label(Str.sensHint(), 11f), lp(2))
+        btnGrant = softButton(Str.grantMic()) {
+            permLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+        }.apply { visibility = View.GONE }
+        live.addView(btnGrant, lp(8))
+        col.addView(live, lp(14))
 
-        tvDelay = label("", 14f, Color.WHITE)
-        set.addView(tvDelay, lp(18))
-        seekDelay = SeekBar(this).apply {
-            max = 24
-            setOnSeekBarChangeListener(seekListener { p ->
-                Prefs.setDelayMin(this@MainActivity, p * 5); updateTexts()
-            })
+        // --- 摄像头(点开面板)+ 延迟开始检测 ---
+        val set = card().apply { setPadding(dp(16), dp(6), dp(16), dp(14)) }
+        val camRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(48)
+            setOnClickListener { showCameraSheet() }
         }
-        set.addView(seekDelay)
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((txt, mins) in listOf(Str.noDelay() to 0, Str.minutes(30) to 30, Str.minutes(45) to 45, Str.minutes(60) to 60)) {
-            chips.addView(softButton(txt) {
-                Prefs.setDelayMin(this, mins)
-                seekDelay.progress = mins / 5
-                updateTexts()
-            }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-        }
-        set.addView(chips, lp(8))
-        set.addView(label(Str.delayHint(), 12f), lp(4))
-
-        fillBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        tvFill = label("", 13f, Color.WHITE)
-        fillBox.addView(tvFill, lp(14))
-        seekFill = SeekBar(this).apply {
-            max = 95
-            setOnSeekBarChangeListener(seekListener { p ->
-                Prefs.setFillMax(this@MainActivity, 0.05f + p / 100f); updateFacingUi()
-            })
-        }
-        fillBox.addView(seekFill)
-        tvRamp = label("", 13f, Color.WHITE)
-        fillBox.addView(tvRamp, lp(8))
-        seekRamp = SeekBar(this).apply {
-            max = 50
-            setOnSeekBarChangeListener(seekListener { p ->
-                Prefs.setRampSec(this@MainActivity, 10 + p); updateFacingUi()
-            })
-        }
-        fillBox.addView(seekRamp)
-        fillBox.addView(label(Str.fillHint(), 12f), lp(4))
-        set.addView(fillBox, lp(0))
+        camRow.addView(label(Str.camera(), 14f, Color.WHITE), LinearLayout.LayoutParams(0, WRAP, 1f))
+        tvCamValue = label("", 14f, Theme.ACCENT)
+        camRow.addView(tvCamValue)
+        set.addView(camRow)
+        tvCamSub = label("", 12f).apply { setPadding(0, 0, 0, dp(10)) }
+        set.addView(tvCamSub)
+        set.addView(View(this).apply { setBackgroundColor(Color.parseColor("#22344A")) },
+            LinearLayout.LayoutParams(MATCH, dp(1)))
+        set.addView(label(Str.detectAfter(), 14f, Color.WHITE), lp(12))
+        delayChips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        set.addView(delayChips, lp(10))
         col.addView(set, lp(12))
 
-        // --- 开始 ---
+        // --- 睡前状态标签(真实读取手机状态)---
+        chipCharge = statusChip(); chipDnd = statusChip(); chipMic = statusChip(); chipCam = statusChip()
+        val st1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        st1.addView(chipCharge, LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(0, 0, dp(8), 0) })
+        st1.addView(chipDnd)
+        col.addView(st1, lp(12))
+        val st2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        st2.addView(chipMic, LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(0, 0, dp(8), 0) })
+        st2.addView(chipCam)
+        col.addView(st2, lp(8))
+
+        // --- 底部操作区:Start + 紧挨着的 Test / Records / Log ---
+        col.addView(View(this), LinearLayout.LayoutParams(MATCH, dp(8), 1f))
         btnStart = Button(this).apply {
             text = Str.startMonitoring(); textSize = 18f; isAllCaps = false; typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.parseColor("#1A1100"))
             background = Theme.rounded(Theme.ACCENT, dpf(18f))
             setOnClickListener { onStartClicked() }
         }
-        col.addView(btnStart, LinearLayout.LayoutParams(MATCH, dp(58)).apply { topMargin = dp(18) })
-
+        col.addView(btnStart, LinearLayout.LayoutParams(MATCH, dp(58)).apply { topMargin = dp(16) })
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        row2.addView(softButton(Str.viewRecords()) {
-            startActivity(Intent(this, ReviewActivity::class.java))
-        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(0, 0, dp(6), 0) })
-        row2.addView(softButton(Str.viewLog()) {
-            startActivity(Intent(this, LogActivity::class.java))
-        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(6), 0, 0, 0) })
-        col.addView(row2, lp(12))
-
-        // --- 清单 ---
-        val tips = card()
-        tips.addView(label(Str.checklistTitle()))
-        for (t in listOf(
-            Str.tip1(),
-            Str.tip2(),
-            Str.tip3(),
-            Str.tip4()
-        )) tips.addView(label(t, 14f, Color.WHITE), lp(8))
-        col.addView(tips, lp(16))
-        val langCard = card()
-        langCard.addView(label(Str.langTitle()))
-        val langRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val curLang = Prefs.lang(this)
-        for ((txt, code) in listOf(Str.langAuto() to "auto", "简体中文" to "zh-Hans", "繁體中文" to "zh-Hant", "English" to "en")) {
-            val sel = code == curLang
-            langRow.addView(TextView(this).apply {
-                text = txt; textSize = 13f; gravity = Gravity.CENTER
-                setTextColor(if (sel) Color.parseColor("#1A1100") else Color.WHITE)
-                background = Theme.rounded(if (sel) Theme.ACCENT else Color.parseColor("#22344A"), dpf(12f))
-                setPadding(dp(4), dp(9), dp(4), dp(9))
-                setOnClickListener {
-                    Prefs.setLang(this@MainActivity, code)
-                    Str.init(this@MainActivity)
-                    recreate()
-                }
-            }, LinearLayout.LayoutParams(0, WRAP, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
-        }
-        langCard.addView(langRow, lp(8))
-        col.addView(langCard, lp(16))
+        row2.addView(softButton(Str.btnTest()) { startActivity(Intent(this, TestActivity::class.java)) },
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(0, 0, dp(4), 0) })
+        row2.addView(softButton(Str.btnRecords()) { startActivity(Intent(this, ReviewActivity::class.java)) },
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+        row2.addView(softButton(Str.btnLog()) { startActivity(Intent(this, LogActivity::class.java)) },
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), 0, 0, 0) })
+        col.addView(row2, lp(10))
         val vc = try {
             androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0))
         } catch (e: Exception) { 0L }
-        col.addView(label(Str.version(vc), 11f).apply { gravity = Gravity.CENTER }, lp(14))
+        col.addView(label(Str.version(vc), 11f).apply { gravity = Gravity.CENTER }, lp(12))
+    }
+
+    private fun statusChip() = TextView(this).apply {
+        textSize = 12f; setTextColor(Color.parseColor("#E8EEF5"))
+        background = Theme.rounded(Color.parseColor("#22344A"), dpf(14f))
+        setPadding(dp(11), dp(7), dp(11), dp(7))
+    }
+
+    private fun setChip(tv: TextView, ok: Boolean, text: String) {
+        val sp = SpannableString("● $text")
+        sp.setSpan(ForegroundColorSpan(Color.parseColor(if (ok) "#2FBFA5" else "#E0B070")), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        tv.text = sp
+    }
+
+    private fun updateStatusChips() {
+        val bm = getSystemService(BATTERY_SERVICE) as BatteryManager
+        val charging = bm.isCharging
+        val nm = getSystemService(NotificationManager::class.java)
+        val dnd = nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        val mic = hasMic()
+        val cam = hasPerm(Manifest.permission.CAMERA)
+        setChip(chipCharge, charging, Str.chipCharging(charging))
+        setChip(chipDnd, dnd, Str.chipDnd(dnd))
+        setChip(chipMic, mic, Str.chipMic(mic))
+        setChip(chipCam, cam, Str.chipCamera(cam))
+        chipCharge.setOnClickListener { if (!charging) Toast.makeText(this, Str.tipCharge(), Toast.LENGTH_LONG).show() }
+        chipDnd.setOnClickListener { if (!dnd) Toast.makeText(this, Str.tipDnd(), Toast.LENGTH_LONG).show() }
+        val ask = View.OnClickListener {
+            if (!mic || !cam) permLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO))
+        }
+        chipMic.setOnClickListener(ask)
+        chipCam.setOnClickListener(ask)
+    }
+
+    private fun showLanguageDialog() {
+        val codes = arrayOf("auto", "zh-Hans", "zh-Hant", "en")
+        val names = arrayOf(Str.langAuto(), "简体中文", "繁體中文", "English")
+        val cur = codes.indexOf(Prefs.lang(this)).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(Str.langTitle())
+            .setSingleChoiceItems(names, cur) { d, which ->
+                Prefs.setLang(this, codes[which])
+                Str.init(this)
+                d.dismiss()
+                recreate()
+            }
+            .setNegativeButton(Str.cancel(), null)
+            .show()
+    }
+
+    /** 底部面板:摄像头、补光亮度、渐亮时长、自定义延迟 */
+    private fun showCameraSheet() {
+        val dlg = android.app.Dialog(this)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Theme.CARD)
+                cornerRadii = floatArrayOf(dpf(24f), dpf(24f), dpf(24f), dpf(24f), 0f, 0f, 0f, 0f)
+            }
+            setPadding(dp(20), dp(12), dp(20), dp(24))
+        }
+        box.addView(View(this).apply { background = Theme.rounded(Color.parseColor("#3A4C63"), dpf(2f)) },
+            LinearLayout.LayoutParams(dp(40), dp(4)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        box.addView(label(Str.sheetTitle(), 20f, Color.WHITE).apply { typeface = Typeface.DEFAULT_BOLD }, lp(14))
+
+        val seg = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = Theme.rounded(Theme.BG, dpf(12f))
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val lightBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val sBack = TextView(this).apply { text = Str.backCam(); textSize = 14f; gravity = Gravity.CENTER }
+        val sFront = TextView(this).apply { text = Str.frontCamLight(); textSize = 14f; gravity = Gravity.CENTER }
+        fun refreshSeg() {
+            val front = Prefs.facing(this@MainActivity) == "front"
+            fun style(v: TextView, sel: Boolean) {
+                v.background = if (sel) Theme.rounded(Theme.ACCENT, dpf(10f)) else null
+                v.setTextColor(if (sel) Color.parseColor("#1A1100") else Theme.SUB)
+                v.typeface = if (sel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            }
+            style(sBack, !front)
+            style(sFront, front)
+            lightBox.visibility = if (front) View.VISIBLE else View.GONE
+            updateFacingUi()
+        }
+        sBack.setOnClickListener { Prefs.setFacing(this, "back"); refreshSeg() }
+        sFront.setOnClickListener { Prefs.setFacing(this, "front"); refreshSeg() }
+        seg.addView(sBack, LinearLayout.LayoutParams(0, dp(40), 1f))
+        seg.addView(sFront, LinearLayout.LayoutParams(0, dp(40), 1f))
+        box.addView(seg, lp(14))
+
+        val tvMax = label(Str.fillMaxLabel((Prefs.fillMax(this) * 100).toInt()), 14f, Color.WHITE)
+        lightBox.addView(tvMax, lp(16))
+        val seekMax = SeekBar(this).apply {
+            max = 95
+            progress = ((Prefs.fillMax(this@MainActivity) - 0.05f) * 100).toInt().coerceIn(0, 95)
+            setOnSeekBarChangeListener(seekListener { p ->
+                Prefs.setFillMax(this@MainActivity, 0.05f + p / 100f)
+                tvMax.text = Str.fillMaxLabel((Prefs.fillMax(this@MainActivity) * 100).toInt())
+                updateFacingUi()
+            })
+        }
+        lightBox.addView(seekMax)
+        val tvRampL = label(Str.rampLabel(Prefs.rampSec(this)), 14f, Color.WHITE)
+        lightBox.addView(tvRampL, lp(12))
+        val seekRampS = SeekBar(this).apply {
+            max = 50
+            progress = (Prefs.rampSec(this@MainActivity) - 10).coerceIn(0, 50)
+            setOnSeekBarChangeListener(seekListener { p ->
+                Prefs.setRampSec(this@MainActivity, 10 + p)
+                tvRampL.text = Str.rampLabel(Prefs.rampSec(this@MainActivity))
+                updateFacingUi()
+            })
+        }
+        lightBox.addView(seekRampS)
+        lightBox.addView(label(Str.fillHint(), 12f), lp(8))
+        box.addView(lightBox)
+
+        val d0 = Prefs.delayMin(this)
+        val tvDelayL = label(if (d0 > 0) Str.delayOn(d0) else Str.delayOff(), 14f, Color.WHITE)
+        box.addView(tvDelayL, lp(18))
+        val seekDelayS = SeekBar(this).apply {
+            max = 24
+            progress = (d0 / 5).coerceIn(0, 24)
+            setOnSeekBarChangeListener(seekListener { p ->
+                Prefs.setDelayMin(this@MainActivity, p * 5)
+                val d = p * 5
+                tvDelayL.text = if (d > 0) Str.delayOn(d) else Str.delayOff()
+                buildDelayChips(); updateTexts()
+            })
+        }
+        box.addView(seekDelayS)
+        box.addView(Button(this).apply {
+            text = Str.done(); isAllCaps = false; textSize = 16f; setTextColor(Color.WHITE)
+            background = Theme.rounded(Color.parseColor("#22344A"), dpf(16f))
+            setOnClickListener { dlg.dismiss() }
+        }, LinearLayout.LayoutParams(MATCH, dp(50)).apply { topMargin = dp(18) })
+
+        refreshSeg()
+        dlg.setContentView(box)
+        dlg.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+            setDimAmount(0.55f)
+        }
+        dlg.show()
+    }
+
+    private fun buildDelayChips() {
+        delayChips.removeAllViews()
+        val cur = Prefs.delayMin(this)
+        val opts = mutableListOf(0, 30, 45, 60)
+        if (cur !in opts) opts.add(cur)
+        for (mins in opts) {
+            val sel = mins == cur
+            delayChips.addView(TextView(this).apply {
+                text = if (mins == 0) Str.noDelay() else Str.minutes(mins)
+                textSize = 12f; gravity = Gravity.CENTER
+                setTextColor(if (sel) Color.parseColor("#1A1100") else Color.WHITE)
+                typeface = if (sel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                background = Theme.rounded(if (sel) Theme.ACCENT else Color.parseColor("#22344A"), dpf(14f))
+                setPadding(dp(11), dp(7), dp(11), dp(7))
+                setOnClickListener { Prefs.setDelayMin(this@MainActivity, mins); buildDelayChips(); updateTexts() }
+            }, LinearLayout.LayoutParams(WRAP, WRAP).apply { setMargins(0, 0, dp(8), 0) })
+        }
     }
 
     private fun buildPanel() {
@@ -413,36 +544,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadSettings() {
-        val m = Prefs.margin(this)
-        seekSens.progress = (m - 4).coerceIn(0, 16)
-        detector.marginDb = m.toDouble()
-        seekFill.progress = ((Prefs.fillMax(this) - 0.05f) * 100).toInt().coerceIn(0, 95)
-        seekRamp.progress = (Prefs.rampSec(this) - 10).coerceIn(0, 50)
-        seekDelay.progress = (Prefs.delayMin(this) / 5).coerceIn(0, 24)
+        val mg = Prefs.margin(this)
+        seekSens.progress = (mg - 4).coerceIn(0, 16)
+        detector.marginDb = mg.toDouble()
         updateTexts()
         updateFacingUi()
+        buildDelayChips()
+        updateStatusChips()
     }
 
     private fun updateTexts() {
-        val m = Prefs.margin(this)
-        tvSens.text = Str.sensLabel(m)
+        tvSens.text = Str.sensValue(Prefs.margin(this))
         val d = Prefs.delayMin(this)
-        tvDelay.text = if (d > 0) Str.delayOn(d) else Str.delayOff()
         btnStart.text = if (d > 0) Str.startWithDelay(d) else Str.startMonitoring()
     }
 
     private fun updateFacingUi() {
         val front = Prefs.facing(this) == "front"
-        fun style(v: TextView, sel: Boolean) {
-            v.background = if (sel) Theme.rounded(Theme.ACCENT, dpf(10f)) else null
-            v.setTextColor(if (sel) Color.parseColor("#1A1100") else Theme.SUB)
-            v.typeface = if (sel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        tvCamValue.text = (if (front) Str.frontCamLight() else Str.backCam()) + " ›"
+        if (front) {
+            tvCamSub.visibility = View.VISIBLE
+            tvCamSub.text = Str.lightSummary((Prefs.fillMax(this) * 100).toInt(), Prefs.rampSec(this))
+        } else {
+            tvCamSub.visibility = View.GONE
         }
-        style(segBack, !front)
-        style(segFront, front)
-        fillBox.visibility = if (front) View.VISIBLE else View.GONE
-        tvFill.text = Str.fillMaxLabel((Prefs.fillMax(this) * 100).toInt())
-        tvRamp.text = Str.rampLabel(Prefs.rampSec(this))
     }
 
     // =====================================================================
@@ -479,9 +604,7 @@ class MainActivity : AppCompatActivity() {
             fr.db >= fr.noise + 3 -> Str.stateSound()
             else -> Str.stateQuiet()
         }
-        if (previewTick++ % 8 == 0) {
-            tvThresh.text = Str.threshInfo(fr.noise.toInt(), Prefs.margin(this), fr.threshold.toInt())
-        }
+        if (previewTick++ % 100 == 0) updateStatusChips()
     }
 
     // =====================================================================

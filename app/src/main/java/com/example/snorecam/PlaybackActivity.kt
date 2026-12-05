@@ -178,7 +178,7 @@ class PlaybackActivity : AppCompatActivity() {
             val dur = mp.duration.toLong()
             timeline.durationMs = max(dur, (tl?.db?.size ?: 0) * (tl?.stepMs ?: 256).toLong())
             timeline.invalidate()
-            video.seekTo(1)
+            video.start()
         }
         video.setOnCompletionListener { btnPlay.text = Str.play() }
         video.setOnClickListener { togglePlay() }

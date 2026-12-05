@@ -90,9 +90,9 @@ object Str {
     fun backCam() = p("后置摄像头", "後置鏡頭", "Rear camera")
     fun frontCamLight() = p("前置 · 屏幕补光", "前置 · 螢幕補光", "Front · screen light")
     fun sensHint() = p(
-        "数值越小越灵敏。不知道设多少?做个测试,我来推荐。",
-        "數值越小越靈敏。不知道設多少?做個測試,我來推薦。",
-        "Smaller = more sensitive. Not sure what to pick? Run the test and I'll recommend a value."
+        "数值越小越灵敏。不确定?点下方「测试」。",
+        "數值越小越靈敏。不確定?點下方「測試」。",
+        "Smaller = more sensitive. Not sure? Run the test below."
     )
     fun testBtn() = p("🎤📷  测试声音灵敏度 + 人脸画面", "🎤📷  測試聲音靈敏度 + 人臉畫面", "🎤📷  Test sensitivity + face view")
     fun noDelay() = p("不延迟", "不延遲", "No delay")
@@ -363,4 +363,25 @@ object Str {
     fun meterNoise(n: Int) = p("环境 $n", "環境 $n", "Ambient $n")
     fun meterThr(n: Int) = p("触发线 $n", "觸發線 $n", "Trigger $n")
     fun noTimeline() = p("没有声轨数据", "沒有聲軌資料", "No waveform data")
+
+    // ===== 新首页 =====
+    fun sensitivity() = p("灵敏度", "靈敏度", "Sensitivity")
+    fun sensValue(m: Int) = p("高于环境 $m dB", "高於環境 $m dB", "$m dB above ambient")
+    fun detectAfter() = p("延迟开始检测", "延遲開始檢測", "Start detecting after")
+    fun btnTest() = p("🎤 测试", "🎤 測試", "🎤 Test")
+    fun btnRecords() = p("📊 记录", "📊 記錄", "📊 Records")
+    fun btnLog() = p("📝 日志", "📝 日誌", "📝 Log")
+    fun chipCharging(ok: Boolean) = if (ok) p("充电中", "充電中", "Charging") else p("未充电", "未充電", "Not charging")
+    fun chipDnd(ok: Boolean) = if (ok) p("勿扰已开", "勿擾已開", "Do Not Disturb: on") else p("勿扰未开", "勿擾未開", "Do Not Disturb: off")
+    fun chipMic(ok: Boolean) = if (ok) p("麦克风", "麥克風", "Microphone") else p("麦克风:未授权", "麥克風:未授權", "Microphone: no access")
+    fun chipCamera(ok: Boolean) = if (ok) p("相机", "相機", "Camera") else p("相机:未授权", "相機:未授權", "Camera: no access")
+    fun tipCharge() = p("睡前请接上充电器,整晚监测会耗电", "睡前請接上充電器,整晚監測會耗電", "Plug in the charger before bed — all-night monitoring uses battery")
+    fun tipDnd() = p("建议开启勿扰,避免通知亮屏吵醒你", "建議開啟勿擾,避免通知亮屏吵醒你", "Turn on Do Not Disturb so notifications don't light the screen")
+    fun lightSummary(pct: Int, sec: Int) = p(
+        "补光最高 $pct%,$sec 秒渐亮后开始录像",
+        "補光最高 $pct%,$sec 秒漸亮後開始錄影",
+        "Light up to $pct% over $sec s, then record"
+    )
+    fun sheetTitle() = p("相机与补光", "相機與補光", "Camera & light")
+    fun done() = p("完成", "完成", "Done")
 }
